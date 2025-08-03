@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>An Seinnliosta</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f4f4f4;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 10px;
+    }
+
+    header {
+      background-color: #6200EE;
+      color: white;
+      padding: 10px 0;
+      width: 100%;
+      text-align: center;
+    }
+
+    #audio-player {
+      width: 90%;
+      max-width: 600px;
+      margin: 20px 0;
+    }
+
+    #search-container,
+    #playlist-container,
+    #custom-controls {
+      width: 90%;
+      max-width: 600px;
+      margin-bottom: 10px;
+    }
+
+    #search-input {
+      width: 100%;
+      padding: 8px;
+      font-size: 1rem;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      box-sizing: border-box;
+      /* This ensures padding is included in the width */
+    }
+
+    #playlist-container {
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    #playlist {
+      list-style-type: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    #playlist li {
+      background: white;
+      margin: 5px 0;
+      padding: 10px;
+      border-radius: 5px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      width: 100%;
+      /* Make list items full width */
+      box-sizing: border-box;
+      /* Include padding in width calculation */
+    }
+
+    #playlist li a {
+      text-decoration: none;
+      color: #333;
+      display: block;
+      width: 100%;
+    }
+
+    #playlist li:hover {
+      background: #ddd;
+    }
+
+    #playlist-container {
+      flex: 1;
+      /* Take up remaining space */
+      width: 90%;
+      max-width: 600px;
+      overflow-y: auto;
+      /* Enable vertical scrolling */
+    }
+
+    #playlist {
+      list-style-type: none;
+      padding: 0;
+      margin: 0;
+      /* Remove default margin */
+    }
+
+
+    #playlist li.playing {
+      background-color: #e0e0e0;
+      font-weight: bold;
+    }
+
+    #custom-controls {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin-bottom: 10px;
+      width: 100%;
+      max-width: 600px;
+    }
+
+    #custom-controls button,
+    #custom-controls select {
+      margin: 0 5px;
+      padding: 5px 10px;
+      font-size: 1rem;
+    }
+
+    @media (max-width: 600px) {
+      body {
+        padding: 10px;
+      }
+
+      header {
+        font-size: 1.2rem;
+      }
+
+      #custom-controls button,
+      #custom-controls select {
+        font-size: 1.2rem;
+        padding: 8px 12px;
+      }
+    }
+
+    #search-container {
+      width: 90%;
+      max-width: 600px;
+      margin-bottom: 10px;
+    }
+
+    #search-input {
+      width: 100%;
+      padding: 8px;
+      font-size: 1rem;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>An Seinnliosta</h1>
+  </header>
+  <audio controls id="audio-player">
+    Your browser does not support the audio element.
+  </audio>
+  <div id="custom-controls">
+    <button id="radioBtn">Radio</button>
+    <button id="scanBackBtn">Scan Back 15s</button>
+    <select id="speedSelect">
+      <option value="0.5">0.5x</option>
+      <option value="0.75">0.75x</option>
+      <option value="1" selected>1x</option>
+    </select>
+  </div>
+  <div id="search-container">
+    <input type="text" id="search-input" placeholder="Search playlist...">
+  </div>
+  <div id="playlist-container">
+    <ul id="playlist">
+      <!-- The playlist will be dynamically populated -->
+    </ul>
+  </div>
+  <script>
+    const filesJsonUrl = './files.json';
+    let currentTrackIndex = 0;
+    let filteredFiles = [];
+    let isRadioMode = false;
+    const radioBtn = document.getElementById('radioBtn');
+
+
+    fetch(filesJsonUrl)
+      .then(response => {
+        if (!response.ok) {
+          throw new Error('Network response was not ok ' + response.statusText);
+        }
+        return response.json();
+      })
+      .then(files => {
+        const playlistElement = document.getElementById('playlist');
+        const player = document.getElementById('audio-player');
+        const searchInput = document.getElementById('search-input');
+
+        function renderPlaylist(items) {
+          playlistElement.innerHTML = '';
+          items.forEach((file, index) => {
+            const li = document.createElement('li');
+            const a = document.createElement('a');
+            a.href = file.url;
+            if (file.headline && file.description) {
+              a.textContent = `${file.title}: ${file.headline}. ${file.description}`;
+            } else if (file.headline) {
+              a.textContent = file.headline;
+            } else if (file.description) {
+              a.textContent = file.description;
+            } else {
+              a.textContent = file.title;
+            }
+            li.appendChild(a);
+            playlistElement.appendChild(li);
+
+            a.addEventListener('click', function (e) {
+              e.preventDefault();
+              playTrack(index);
+            });
+          });
+        }
+
+        renderPlaylist(files);
+        filteredFiles = files; // Initialize filteredFiles with the full list
+
+        searchInput.addEventListener('input', function () {
+          const query = this.value.toLowerCase();
+          filteredFiles = files.filter(file =>
+            (file.title && file.title.toLowerCase().includes(query)) ||
+            (file.headline && file.headline.toLowerCase().includes(query)) ||
+            (file.description && file.description.toLowerCase().includes(query))
+          );
+          renderPlaylist(filteredFiles);
+        });
+
+        // Radio functionality
+        radioBtn.addEventListener('click', () => {
+          isRadioMode = true;
+          playRandomTrack();
+        });
+
+        function playRandomTrack() {
+          const randomIndex = Math.floor(Math.random() * filteredFiles.length);
+          playTrack(randomIndex);
+        }
+
+        function playTrack(index) {
+          currentTrackIndex = index;
+          player.src = filteredFiles[index].url; // Use filteredFiles instead of files
+          player.play();
+          highlightCurrentTrack();
+        }
+
+        function highlightCurrentTrack() {
+          const tracks = playlistElement.getElementsByTagName('li');
+          for (let i = 0; i < tracks.length; i++) {
+            tracks[i].classList.remove('playing');
+          }
+          tracks[currentTrackIndex].classList.add('playing');
+          tracks[currentTrackIndex].scrollIntoView({ behavior: 'smooth', block: 'center' }); // Scroll into view
+        }
+
+        player.addEventListener('ended', () => {
+          if (isRadioMode) {
+            playRandomTrack();
+          } else {
+            currentTrackIndex = (currentTrackIndex + 1) % filteredFiles.length; // Use filteredFiles instead of files
+            playTrack(currentTrackIndex);
+          }
+        });
+      })
+      .catch(error => console.error('Error fetching MP3 files:', error));
+
+    const player = document.getElementById('audio-player');
+    const scanBackBtn = document.getElementById('scanBackBtn');
+    const speedSelect = document.getElementById('speedSelect');
+
+
+    // Scan back functionality
+    scanBackBtn.addEventListener('click', () => {
+      player.currentTime = Math.max(player.currentTime - 15, 0);
+    });
+
+    // Speed control functionality
+    speedSelect.addEventListener('change', (e) => {
+      player.playbackRate = parseFloat(e.target.value);
+    });
+  </script>
+</body>
+
+</html>
